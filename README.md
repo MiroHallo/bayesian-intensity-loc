@@ -1,4 +1,4 @@
-# High-Performance Bayesian earthquake location from seismic intensity
+# JAX-accelerated Bayesian earthquake location from seismic intensity
 
 A JAX-accelerated Python framework for seismic source inversion and uncertainty quantification. It uses instrumental seismic intensity data from Japan, USA, and Europe (both historical and modern intensity observations).
 
