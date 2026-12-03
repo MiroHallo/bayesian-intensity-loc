@@ -30,8 +30,7 @@ real-time modern seismology and the processing of historical earthquakes. Key Fe
 
 ## 1 METHODOLOGY
 
-The inversion follows the probabilistic theory and total error budget 
-accounting for both observational and theoretical uncertainties as described in Tarantola (2005).
+Following Tarantola (2005), let us introduce an abstract k-dimensional vector space of parameters, where each vector m represents a model. In this framework, there are three dimensions of parameter space for the easting coordinate x, northing coordinate y, and moment magnitude M<sub>W</sub>, i.e., m=(x, y, M<sub>W</sub>). The Bayesian solution of the inverse problem is defined as the conditional posterior probability density function (PDF) on the parameter space. Then, the likelihood function quantifies how well synthetic data (computed by a forward problem for the model m) fit the observed data, taking into account uncertainty of both the measured data (seismic intensity) and the theoretical model (ground motion prediction equation, GMPE). The likelihood function is vectorized and evaluated in its logarithmic form to prevent numerical underflow or overflow issues. In addition, for numerical stability, the maximum log-likelihood value is subtracted from the whole tensor prior to exponentiation (i.e., the standard log-sum-exp trick). Because the posterior PDF is normalized to unity during post-processing, this constant shift cancels out analytically. Finally, the 3D posterior PDF is automatically post-processed to retrieve representative solutions and an uncertainty estimate. The Maximum Likelihood (ML) and the Maximum a Posteriori (MAP) solutions are identical in this formulation and correspond to the grid point with the maximal posterior probability.
 
   Tarantola, A. (2005, Chapter 7.1). Inverse Problem Theory and Methods 
 for Model Parameter Estimation, Society for Industrial and Applied 
@@ -93,17 +92,17 @@ The computational engine is engineered for maximum throughput by bypassing stand
 
 ## 5 REQUIREMENTS
 
-Python: Version 3.12 or higher
-  
-Libraries: jax, numpy, matplotlib, pandas, geopandas, sqlalchemy, requests, shapely, psutil
+Python: Version 3.9 or higher (tested on 3.9.25 – 3.14.4)
 
-Install dependencies via pip  (CPU version):
+Python Libraries: jax, numpy, matplotlib, pandas, geopandas, sqlalchemy, requests, shapely, psutil
+
+Install Python dependencies via pip  (CPU version):
 
 ```bash
 pip install -r requirements.txt
 ```
 
-Install dependencies via pip  (GPU version):
+Install Python dependencies via pip  (GPU version):
 
 ```bash
 pip install -r requirements_cuda.txt
