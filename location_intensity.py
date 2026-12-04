@@ -295,7 +295,7 @@ def check_memory_requirements(gx: jnp.ndarray, gy: jnp.ndarray, gz:
         None.
     """
     try:
-        backend = jax.lib.xla_bridge.get_backend().platform
+        backend = jax.default_backend()
     except Exception:
         backend = 'unknown'
 
@@ -304,36 +304,52 @@ def check_memory_requirements(gx: jnp.ndarray, gy: jnp.ndarray, gz:
     res_size_gb = (num_elements_3d * 4) / 1e9
 
     # Peak memory for a single JAX slice (X * Y * number of stations)
+    temp_factor = 2.5  # For temporary tensors in JAX
     num_elements_2d_batch = len(gx) * len(gy) * len(x_st)
-    jax_slice_gb = (num_elements_2d_batch * 4) / 1e9
+    jax_slice_gb = (num_elements_2d_batch * 4 * temp_factor) / 1e9
+
+    # Device-to-host transfer (X * Y)
+    out_size_2d = len(gx) * len(gy)
+    out_size_gb = (out_size_2d * 4) / 1e9
 
     # Get available system RAM
     available_ram_gb = psutil.virtual_memory().available / 1e9
 
     print("[*] Memory Usage Forecast")
-    print(f"    Grid dimensions:       {len(gx)} x {len(gy)} x {len(gz)}")
-    print(f"    Number of stations:    {len(x_st)}")
-    print(f"    Final 3D matrix (RAM): {res_size_gb:.2f} GB")
-    print(f"    JAX peak per slice:    {jax_slice_gb:.2f} GB")
-    print(f"    Available System RAM:  {available_ram_gb:.2f} GB")
+    print(f"    Backend:                   {backend}")
+    print(f"    Grid dimensions:           {len(gx)} x {len(gy)} x {len(gz)}")
+    print(f"    Number of stations:        {len(x_st)}")
+    print(f"    Available System RAM:      {available_ram_gb:.2f} GB")
+    print(f"    Final 3D PDF matrix (RAM): {res_size_gb:.3f} GB")
+    print(f"    Device-to-host transfer:   {out_size_gb:.3f} GB")
+    print(f"    Peak JAX memory footprint: {jax_slice_gb:.3f} GB")
 
-    # Check RAM (3D matrix)
-    if res_size_gb > available_ram_gb * 0.9:
+    # Check RAM (Final 3D PDF matrix)
+    if res_size_gb > available_ram_gb * 0.5:
         raise MemoryError(
-            f"Insufficient RAM! The 3D grid requires {res_size_gb:.2f} GB!"
+            f"Insufficient RAM to run! The PDF requires {res_size_gb:.3f} GB!"
         )
 
-    # Check RAM (JAX slice)
-    if backend == 'cpu' and jax_slice_gb > available_ram_gb * 0.9:
+    # Check RAM (Device-to-host transfer)
+    if out_size_gb > available_ram_gb * 0.5:
         raise MemoryError(
-            f"Insufficient RAM! The JAX slice requires {jax_slice_gb:.2f} GB!"
+            f"Insufficient RAM to run! Transfer requires {out_size_gb:.3f} GB!"
+        )
+
+    # Check memory footprint (JAX on CPU)
+    if backend in ("cpu", "unknown") and jax_slice_gb > available_ram_gb * 0.9:
+        raise MemoryError(
+            f"Insufficient RAM to run! JAX requires {jax_slice_gb:.3f} GB!"
         )
 
     # Check JAX memory footprint
     if jax_slice_gb > 8.0:
-        print("    ADVISORY: Consider reducing X-Y grid resolution")
+        print(
+            "    ADVISORY: High memory footprint! Consider reducing number of "
+            "grid point in X and Y direction."
+        )
 
-    # Check JAX memory footprint
+    # Check memory footprint (JAX on GPU)
     if jax_slice_gb > 64.0:
         raise MemoryError(
             f"Slice size ({jax_slice_gb:.1f} GB) exceeds hard limit of 64 GB!"
