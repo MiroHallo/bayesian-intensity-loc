@@ -27,7 +27,7 @@ real-time modern seismology and the processing of historical earthquakes. Key Fe
 * **Automatic Site Effects:** Integrated workflow for automated and fast V<sub>S30</sub> retrieval from a high-resolution J-SHIS-derived SQL database for Japan (for sites in Japan without direct V<sub>S30</sub> measurements).
 * **Historical & Modern Data:** Support for both recent instrumental records and historical observations.
 * **User-Friendly:** Simple ASCII input/output, PEP8 compliant, and structured for researchers and Python-beginners.
-* **Python Compatibility:** Verified full functionality across Python versions (tested on Python 3.9.23, 3.12.11, and 3.14.4).
+* **Compatibility:** Verified full functionality across Python versions (tested on Python 3.9.23, 3.12.11, and 3.14.4).
 * **JAX Compatibility:** Verified full functionality across JAX versions (tested on JAX 0.4.30 and 0.12.1 both CPU and GPU-cuda versions).
 
 ## 1 METHODOLOGY
@@ -138,12 +138,12 @@ The computation process is monitored, and the tool informs the user in real-time
 [*] Vectorize data for JAX
 [*] Memory Usage Forecast
     Backend:                   gpu
-	Grid dimensions:           1001 x 1001 x 201
+    Grid dimensions:           1001 x 1001 x 201
     Number of stations:        163
-	Available System RAM:      59.68 GB
+    Available System RAM:      59.68 GB
     Final 3D PDF matrix (RAM): 0.806 GB
-	Device-to-host transfer:   0.004 GB
-	Peak JAX memory footprint: 1.633 GB
+    Device-to-host transfer:   0.004 GB
+    Peak JAX memory footprint: 1.633 GB
 [*] SUCCESS: Memory check passed
 [*] Evaluate probability in 3D model space (JAX)
     Progress:  30.3%
