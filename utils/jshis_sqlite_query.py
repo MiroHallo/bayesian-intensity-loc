@@ -30,7 +30,7 @@
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
+from typing import Any, Dict, Optional
 
 import pandas as pd
 import geopandas as gpd
@@ -48,7 +48,7 @@ from shapely.geometry import Point
 class InputClass:
     ref_lon: float
     ref_lat: float
-    delta: float = 0.02
+    delta: float = 0.01
 
 
 @dataclass
@@ -72,7 +72,7 @@ OUTPUT_FILE = 'example_results_vs30.txt'
 DB_FILE = 'Vs30_Japan_JSHIS_derived.sqlite'
 
 # Location search window [deg]
-DELTA = 0.02
+DELTA = 0.01
 
 
 # =============================================================================
@@ -97,7 +97,8 @@ def init_sql_engine(db_file: str) -> Optional[Engine]:
         return None
 
     # Start SQL engine
-    engine = create_engine(f"sqlite:///{full_db_path.absolute()}?mode=ro")
+    uri_path = full_db_path.resolve().as_posix()
+    engine = create_engine(f"sqlite:///file:{uri_path}?mode=ro&uri=true")
     return engine
 
 
@@ -174,6 +175,36 @@ def download_database(db_file: str) -> None:
 
 
 # -----------------------------------------------------------------------------
+def project_to_utm_fast(geo_data: gpd.GeoDataFrame, lon: float, lat: float,
+                        utm_cache: Dict[str, Any] = {}) -> gpd.GeoDataFrame:
+    """
+    Reproject a GeoDataFrame from WGS84 to the appropriate metric UTM zone.
+
+    Args:
+        geo_data (gpd.GeoDataFrame): Input GeoDataFrame in EPSG:4326.
+        lon (float): Reference longitude in decimal degrees.
+        lat (float): Reference latitude in decimal degrees.
+        utm_cache (Dict[str, Any]): Internal cache storing resolved zones.
+    Returns:
+        gpd.GeoDataFrame: Reprojected GeoDataFrame in metric UTM coordinates.
+    """
+    # Find the best UTM Zone
+    zone = min(60, max(1, int((lon + 180.0) // 6) + 1))
+    if lat >= 0:
+        epsg = 32600 + zone
+    else:
+        epsg = 32700 + zone
+    epsg_str = f"EPSG:{epsg}"
+    # Reprojects to meters using the UTM Zone
+    if epsg_str in utm_cache:
+        geo_data_metric = geo_data.to_crs(utm_cache[epsg_str])
+    else:
+        geo_data_metric = geo_data.to_crs(epsg_str)
+        utm_cache[epsg_str] = geo_data_metric.crs
+    return geo_data_metric
+
+
+# -----------------------------------------------------------------------------
 # Get Vs30 from SQL database
 def get_vs30(input_params: dict, engine: Engine) -> Optional[Vs30Class]:
     """
@@ -216,10 +247,10 @@ def get_vs30(input_params: dict, engine: Engine) -> Optional[Vs30Class]:
         geometry=gpd.points_from_xy(db_data['lon'], db_data['lat']),
         crs="EPSG:4326",
     )
-    # Find the best UTM Zone
-    utm_crs = geo_data.estimate_utm_crs()
-    # Reprojects to meters using the UTM Zone
-    geo_data_metric = geo_data.to_crs(utm_crs)
+    # Find the best UTM Zone and reprojects to meters - Fast
+    geo_data_metric = project_to_utm_fast(
+        geo_data, db_data['lon'].mean(), db_data['lat'].mean()
+    )
 
     # Create a GeoSeries for the target location (WGS84 degrees)
     target_gs = gpd.GeoSeries(
@@ -227,7 +258,7 @@ def get_vs30(input_params: dict, engine: Engine) -> Optional[Vs30Class]:
         crs="EPSG:4326",
     )
     # Reprojects to meters and extract the point
-    target_pt = target_gs.to_crs(utm_crs).iloc[0]
+    target_pt = target_gs.to_crs(geo_data_metric.crs).iloc[0]
 
     # Calculate distances (kilometers)
     geo_data_metric['dist_km'] = (
@@ -336,6 +367,7 @@ def main():
         with open(OUTPUT_FILE, 'w', encoding='utf-8') as f:
             f.write(header_text)
             f.write(out_text)
+            f.write('\n')
         print(f"[+] SUCCESS: Results saved to '{OUTPUT_FILE}'")
     else:
         print("[!] No matching data found for any input coordinates!")
