@@ -24,9 +24,11 @@ allows for near-instantaneous evaluation on both CPU and GPU, making it ideal fo
 real-time modern seismology and the processing of historical earthquakes. Key Features:
 * **HPC Ready:** Fully vectorized backend using JAX (XLA) with seamless support for CPU/GPU/TPU acceleration.
 * **Bayesian Framework:** Complete 3D PDF evaluation accounting for both observational and modeling errors.
-* **Automatic Site Effects:** Integrated workflow for automated V<sub>S30</sub> retrieval from a high-resolution J-SHIS-derived SQL database for Japan (for sites in Japan without direct V<sub>S30</sub> measurements).
+* **Automatic Site Effects:** Integrated workflow for automated and fast V<sub>S30</sub> retrieval from a high-resolution J-SHIS-derived SQL database for Japan (for sites in Japan without direct V<sub>S30</sub> measurements).
 * **Historical & Modern Data:** Support for both recent instrumental records and historical observations.
 * **User-Friendly:** Simple ASCII input/output, PEP8 compliant, and structured for researchers and Python-beginners.
+* **Python Compatibility:** Verified full functionality across Python versions (tested on Python 3.9.23, 3.12.11, and 3.14.4).
+* **JAX Compatibility:** Verified full functionality across JAX versions (tested on JAX 0.4.30 and 0.12.1 both CPU and GPU-cuda versions).
 
 ## 1 METHODOLOGY
 
@@ -71,10 +73,12 @@ Mathematics, Philadelphia, USA.
 
 The computational engine is engineered for maximum throughput by bypassing standard Python execution loops in favor of **XLA (Accelerated Linear Algebra)**:
 
-* **JIT Compilation:** Every critical path, from the Forward GMPE evaluation to the Likelihood summation, is Just-In-Time (JIT) compiled. This transforms Python code into optimized machine code tailored for the specific hardware (CPU, GPU, or TPU).
+* **JIT Compilation:** Every critical part, from the Forward GMPE evaluation to the Likelihood summation, is Just-In-Time (JIT) compiled. This transforms Python code into optimized machine code tailored for the specific hardware (CPU, GPU, or TPU).
 * **Multi-Device Scaling:** Using JAX allows the grid-search to be offloaded to GPU/TPU without code changes. On multi-core CPUs, it utilizes all available threads via vectorized operations rather than standard multiprocessing.
-* **Vectorized Grid Search:** Instead of iterative loops, the framework uses nested vectorization (`vmap`). The 3D parameter space is treated as a high-dimensional tensor, allowing the hardware to evaluate thousands of potential epicenters and magnitudes in a single clock cycle.
-* **SQLite Spatial Indexing:** Automatic retrieval is powered by a high-performance SQLite backend. This allows for rapid spatial lookups within a processed database.
+* **Vectorized Grid Search:** Instead of iterative loops, the framework uses nested vectorization (`vmap`). The 3D parameter space is treated as a high-dimensional tensor, allowing the hardware to evaluate thousands of potential epicenters and magnitudes at once.
+* **Optimized JAX-to-NumPy Memory Management:** It converts JAX device arrays back to NumPy ones immediately after JAX evaluation, eliminating unnecessary memory overhead.
+* **SQLite Spatial Indexing:** Automatic retrieval of site parameters for Japan is powered by a high-performance SQLite backend. This allows for rapid spatial lookups within a processed database.
+* **Marginal PDF Contours:** Exports of 68% and 95% credible interval contours (in WGS84 coordinates), enabling straightforward visualization in external GIS tools.
 * **PEP8 & Linting:** The codebase is strictly linted using **Flake8** ensuring high maintainability.
 * **Modular I/O:** Designed with a decoupled architecture, allowing the core inversion engine to be wrapped into automated APIs or triggered via CLI as part of a larger pipeline.
 
@@ -92,9 +96,9 @@ The computational engine is engineered for maximum throughput by bypassing stand
 
 ## 5 REQUIREMENTS
 
-Python: Version 3.9 or higher (tested on 3.9.25 – 3.14.4)
+Python: Version 3.9 or higher (tested on 3.9.23 – 3.14.4)
 
-Python Libraries: jax, numpy, matplotlib, pandas, geopandas, sqlalchemy, requests, shapely, psutil
+Python Libraries: jax (tested on 0.4.30 - 0.12.1), numpy, matplotlib, pandas, geopandas, sqlalchemy, requests, shapely, psutil
 
 Install Python dependencies via pip  (CPU version):
 
@@ -133,29 +137,33 @@ The computation process is monitored, and the tool informs the user in real-time
 [+] SUCCESS: Updated file saved to: UPDATED_INPUT.txt
 [*] Vectorize data for JAX
 [*] Memory Usage Forecast
-    Grid dimensions:       1001 x 1001 x 201
-    Number of stations:    163
-    Final 3D matrix (RAM): 0.81 GB
-    JAX peak per slice:    0.65 GB
-    Available System RAM:  15.97 GB
+    Backend:                   gpu
+	Grid dimensions:           1001 x 1001 x 201
+    Number of stations:        163
+	Available System RAM:      59.68 GB
+    Final 3D PDF matrix (RAM): 0.806 GB
+	Device-to-host transfer:   0.004 GB
+	Peak JAX memory footprint: 1.633 GB
 [*] SUCCESS: Memory check passed
-[*] Evaluate probability in 3D model space (Parallel-JAX)
+[*] Evaluate probability in 3D model space (JAX)
     Progress:  30.3%
     Progress:  60.2%
     Progress:  90.0%
     Progress: 100.0%
-[*] SUCCESS: 3D PDF evaluation finished
+[*] SUCCESS: 3D PDF evaluation finished (end of JAX)
 [*] Estimating ML/MAP solution
 [*] Estimating solution uncertainties from marginal PDFs
 [*] Compute Posterior Mean (PM) solution
 [*] Save results to a text file
-[+] SUCCESS: Results saved to: results/20260416_144319_loc.txt
+[+] SUCCESS: Results saved to results/20261211_184519_loc.txt
 [*] Evaluating misfit for the ML/MAP solution
+[*] PDF contours for 95% and 68% confidence intervals (experimental)
+[+] SUCCESS: Contours saved to results/20261211_184519_loc_contours.txt
 [*] Plot results
-[+] SUCCESS: Saved to results/20260416_144319_loc_map.png
-[+] SUCCESS: Saved to results/20260416_144319_loc_pdf_cross_section.png
-[+] SUCCESS: Saved to results/20260416_144319_loc_pdf_marginal.png
-[+] SUCCESS: Saved to results/20260416_144319_loc_misfit.png
+[+] SUCCESS: Saved to results/20261211_184519_loc_map.png
+[+] SUCCESS: Saved to results/20261211_184519_loc_pdf_cross_section.png
+[+] SUCCESS: Saved to results/20261211_184519_loc_pdf_marginal.png
+[+] SUCCESS: Saved to results/20261211_184519_loc_misfit.png
 [*] SUCCESS: All done
 ```
 
@@ -213,4 +221,4 @@ If you use this tools suite, please cite both the original database and the soft
 > Wakamatsu, K., Matsuoka, M. (2013). Nationwide 7.5-arc-second Japan engineering geomorphologic classification map and Vs30 zoning. Journal of Disaster Research 8(5), 904–911. [https://doi.org/10.20965/jdr.2013.p0904](https://doi.org/10.20965/jdr.2013.p0904)
 
 ### For the specific software version:
-> Hallo, M. (2026). JAX-accelerated Bayesian earthquake location from seismic intensity (v1.3) [Software]. Zenodo. [https://doi.org/10.5281/zenodo.19603409](https://doi.org/10.5281/zenodo.19603409)
+> Hallo, M. (2026). JAX-accelerated Bayesian earthquake location from seismic intensity (v1.4) [Software]. Zenodo. [https://doi.org/10.5281/zenodo.19603409](https://doi.org/10.5281/zenodo.19603409)

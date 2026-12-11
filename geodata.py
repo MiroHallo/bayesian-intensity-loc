@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # =============================================================================
-# EARTHQUAKE EPICENTER LOCATION FROM SEISMIC INTENSITY - GEODATA PROCESSING
+# EARTHQUAKE SOURCE LOCATION FROM SEISMIC INTENSITY - GEODATA PROCESSING
 #
 # Author: Miroslav HALLO, Kyoto University
 # E-mail: hallo.miroslav.2a@kyoto-u.ac.jp
-# Tested with: Python 3.12.3, GeoPandas 1.1.3, Pandas 3.0.2, Shapely 2.1.2,
-#              SQLAlchemy 2.0.48
-# Description: Location of the earthquake epicenter and moment magnitude from
+# Tested with: Python 3.14.4 (targeted on 3.9+), GeoPandas 1.2.1, Pandas 3.1.2,
+#              Shapely 2.2.0, SQLAlchemy 2.1.10
+# Description: Location of the earthquake source and moment magnitude from
 #              instrumental seismic intensity (historical or modern).
 #              Japan: JMA Seismic Intensity Scale (Shindo), instrumental
 #                     prediction is following Morikawa and Fujiwara (2013).
@@ -89,7 +89,7 @@ def load_input_data(input_path: Path) -> pd.DataFrame:
             raise ValueError("Non-numeric values or missing data in input!")
 
         if not (inp_data['sig'] > 0).all():
-            raise ValueError("Sigma must be positive (> 0) for all entries.")
+            raise ValueError("Sigma must be positive number for all entries.")
 
         return inp_data
 
@@ -289,6 +289,7 @@ def save_updated_input(data: gpd.GeoDataFrame, original_path: Path) -> None:
             f.write(header)
             f.write(out_df.to_string(header=False, index=False,
                                      formatters=formats))
+            f.write('\n')
         print(f"[+] SUCCESS: Saved to {output_path}")
 
     except Exception as e:

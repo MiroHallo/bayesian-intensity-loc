@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # =============================================================================
-# EARTHQUAKE EPICENTER LOCATION FROM SEISMIC INTENSITY - PLOTTING
+# EARTHQUAKE SOURCE LOCATION FROM SEISMIC INTENSITY - PLOTTING
 #
 # Author: Miroslav HALLO, Kyoto University
 # E-mail: hallo.miroslav.2a@kyoto-u.ac.jp
-# Tested with: Python 3.12.3, Jax 0.9.2, Matplotlib 3.10.8, NumPy 2.4.4,
-#              GeoPandas 1.1.3
-# Description: Location of the earthquake epicenter and moment magnitude from
+# Tested with: Python 3.14.4 (targeted on 3.9+), Matplotlib 3.11.2,
+#              NumPy 2.5.5, GeoPandas 1.2.1
+# Description: Location of the earthquake source and moment magnitude from
 #              instrumental seismic intensity (historical or modern).
 #              Japan: JMA Seismic Intensity Scale (Shindo), instrumental
 #                     prediction is following Morikawa and Fujiwara (2013).
@@ -41,10 +41,17 @@ from pathlib import Path
 from typing import List
 
 import geopandas as gpd
-import jax.numpy as jnp
 import matplotlib.pyplot as plt
 import matplotlib.ticker as ticker
 import numpy as np
+
+
+# =============================================================================
+# CONSTANTS
+# =============================================================================
+
+# Dots per inch for output figures
+DPI = 300
 
 
 # =============================================================================
@@ -52,23 +59,31 @@ import numpy as np
 # =============================================================================
 
 # Plot cross-sections of the PDF
-def plot_slices(pdf_3d: np.ndarray, gx: jnp.ndarray, gy: jnp.ndarray,
-                gz: jnp.ndarray, loc_ix: int, loc_iy: int, loc_iz: int,
+def plot_slices(pdf_3d: np.ndarray, gx: np.ndarray, gy: np.ndarray,
+                gz: np.ndarray, loc_ix: int, loc_iy: int, loc_iz: int,
                 output_path: Path) -> None:
     """
     Plots cross-sections of the PDF at the ML/MAP location.
 
     Args:
         pdf_3d (np.ndarray): Resultant PDF in the 3D model space.
-        gx (jnp.ndarray): Vectorized (JAX) grid in x direction.
-        gy (jnp.ndarray): Vectorized (JAX) grid in y direction.
-        gz (jnp.ndarray): Vectorized (JAX) grid in z direction.
+        gx (np.ndarray): Grid coordinates in x direction.
+        gy (np.ndarray): Grid coordinates in y direction.
+        gz (np.ndarray): Grid coordinates in z direction.
         loc_ix, loc_iy, loc_iz (int): Position (index) of the ML/MAP solution.
         output_path (Path): Full path for the output figure.
     Returns:
         None.
     """
-    output_path = str(output_path)
+    # Check int constants
+    for value in (loc_ix, loc_iy, loc_iz):
+        if isinstance(value, bool) or not isinstance(value, (int, np.integer)):
+            raise ValueError("loc_ix, loc_iy, and loc_iz must be integers!")
+
+    # Transfer to NumPy arrays (to be safe)
+    pdf_3d = np.asarray(pdf_3d)
+    gx, gy, gz = np.asarray(gx), np.asarray(gy), np.asarray(gz)
+
     max_p = np.max(pdf_3d)
     xy_slice = pdf_3d[:, :, loc_iz].T  # Mw slice
     xz_slice = pdf_3d[:, loc_iy, :].T  # E-W vertical slice
@@ -141,7 +156,7 @@ def plot_slices(pdf_3d: np.ndarray, gx: jnp.ndarray, gy: jnp.ndarray,
     cb.formatter.set_powerlimits((0, 0))
     cb.update_ticks()
 
-    plt.savefig(output_path, dpi=300, bbox_inches='tight')
+    plt.savefig(output_path, dpi=DPI, bbox_inches='tight')
     print(f"[+] SUCCESS: Saved to {output_path}")
     plt.close(fig)
 
@@ -156,15 +171,19 @@ def plot_marginal_pdf(pdf_3d: np.ndarray, gx: np.ndarray, gy: np.ndarray,
 
     Args:
         pdf_3d (np.ndarray): Resultant PDF in the 3D model space.
-        gx (jnp.ndarray): Vectorized (JAX) grid in x direction.
-        gy (jnp.ndarray): Vectorized (JAX) grid in y direction.
-        gz (jnp.ndarray): Vectorized (JAX) grid in z direction.
+        gx (np.ndarray): Grid coordinates in x direction.
+        gy (np.ndarray): Grid coordinates in y direction.
+        gz (np.ndarray): Grid coordinates in z direction.
         loc_ml (List[float]): [x, y, Mw] of ML/MAP solution.
         loc_pm (List[float]): [x, y, Mw] of PM solution.
         output_path (Path): Full path for the output figure.
     Returns:
         None.
     """
+    # Transfer to NumPy arrays (to be safe)
+    pdf_3d = np.asarray(pdf_3d)
+    gx, gy, gz = np.asarray(gx), np.asarray(gy), np.asarray(gz)
+
     # Compute marginal PDF
     xy_2d = np.sum(pdf_3d, axis=2).T  # Sum over Mw
     xz_2d = np.sum(pdf_3d, axis=1).T  # Sum over Northing
@@ -257,7 +276,7 @@ def plot_marginal_pdf(pdf_3d: np.ndarray, gx: np.ndarray, gy: np.ndarray,
     cb.formatter.set_powerlimits((0, 0))
     cb.update_ticks()
 
-    plt.savefig(output_path, dpi=300, bbox_inches='tight')
+    plt.savefig(output_path, dpi=DPI, bbox_inches='tight')
     print(f"[+] SUCCESS: Saved to {output_path}")
     plt.close(fig)
 
@@ -280,6 +299,15 @@ def plot_misfits(loc_ml: List[float], x_st: np.ndarray, y_st: np.ndarray,
     Returns:
         None.
     """
+    # Check float constant
+    if isinstance(s_radius, bool) or not isinstance(s_radius, (int, float)):
+        raise ValueError("s_radius must be a number (float or int)!")
+    s_radius = float(s_radius)
+
+    # Transfer to NumPy arrays (to be safe)
+    x_st, y_st = np.asarray(x_st), np.asarray(y_st)
+    i_misfit, i_colors = np.asarray(i_misfit), np.asarray(i_colors)
+
     # Prepare epicentral distances
     r0_true = np.sqrt((loc_ml[0] - x_st)**2 + (loc_ml[1] - y_st)**2)
     r0 = np.maximum(r0_true - s_radius, 0.0)
@@ -339,7 +367,7 @@ def plot_misfits(loc_ml: List[float], x_st: np.ndarray, y_st: np.ndarray,
     ax.text(x_min, y_max * 1.05, source_text, color='#333333',
             va='top', ha='left', fontsize=10, family='monospace')
 
-    plt.savefig(output_path, dpi=300, bbox_inches='tight')
+    plt.savefig(output_path, dpi=DPI, bbox_inches='tight')
     print(f"[+] SUCCESS: Saved to {output_path}")
     plt.close(fig)
 
@@ -348,7 +376,7 @@ def plot_misfits(loc_ml: List[float], x_st: np.ndarray, y_st: np.ndarray,
 # Plot map with stations
 def plot_station_map(data: gpd.GeoDataFrame, loc_ml: List[float],
                      loc_pm: List[float], loc_res_wgs: List[float],
-                     loc_pm_wgs: List[float], gx: jnp.ndarray, gy: jnp.ndarray,
+                     loc_pm_wgs: List[float], gx: np.ndarray, gy: np.ndarray,
                      legend_levels: List[tuple], output_path: Path) -> None:
     """
     Plots the map of stations and the location results.
@@ -359,13 +387,16 @@ def plot_station_map(data: gpd.GeoDataFrame, loc_ml: List[float],
         loc_pm (List[float]): [x, y, Mw] of PM solution.
         loc_res_wgs (List[float]): [Lat, Lon, Mw] of ML/MAP solution.
         loc_pm_wgs (List[float]): [Lat, Lon, Mw] of PM solution.
-        gx (jnp.ndarray): Vectorized (JAX) grid in x direction.
-        gy (jnp.ndarray): Vectorized (JAX) grid in y direction.
+        gx (np.ndarray): Grid coordinates in x direction.
+        gy (np.ndarray): Grid coordinates in y direction.
         legend_levels (List[tuple]): List of (label, color) for the legend.
         output_path (Path): Full path for the output figure.
     Returns:
         None.
     """
+    # Transfer to NumPy arrays (to be safe)
+    gx, gy = np.asarray(gx), np.asarray(gy)
+
     # Create figure
     plt.rcParams.update({
         'font.size': 11,
@@ -435,6 +466,6 @@ def plot_station_map(data: gpd.GeoDataFrame, loc_ml: List[float],
     ax.legend(loc='upper left', bbox_to_anchor=(1.05, 1), borderaxespad=0.0,
               frameon=True, edgecolor='k', fontsize=10)
 
-    plt.savefig(output_path, dpi=300, bbox_inches='tight')
+    plt.savefig(output_path, dpi=DPI, bbox_inches='tight')
     print(f"[+] SUCCESS: Saved to {output_path}")
     plt.close(fig)

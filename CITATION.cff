@@ -6,10 +6,10 @@ authors:
     given-names: "Miroslav"
     orcid: "https://orcid.org/0000-0001-5865-7767"
 title: "JAX-accelerated Bayesian earthquake location from seismic intensity"
-abstract: "A JAX-accelerated Python framework for seismic source inversion and uncertainty quantification using instrumental seismic intensity data in Japan, USA, and Europe."
-version: "1.3"
+abstract: "A high-performance, JAX-accelerated Python framework designed for Bayesian seismic source inversion and uncertainty quantification. It supports seismic intensity data from Japan (JMA Shindo), USA (MMI), and Europe (EMS-98) for both macroseismic and instrumental observations. It fully accounts for uncertainties in both the measured data and the theoretical model (GMPE). By leveraging JAX for massive parallelization, it allows for near-instantaneous evaluation on CPU, GPU, or TPU, making it ideal for both real-time seismology and the analysis of historical earthquakes. To ensure maximum robustness, the software was extensively tested across multiple Python versions and both legacy and modern JAX releases (both CPU and GPU/CUDA backends)."
+version: "1.4"
 doi: "10.5281/zenodo.19603409"
-date-released: "2026-11-12"
+date-released: "2026-12-11"
 license: GPL-3.0-or-later
 repository-code: "https://github.com/MiroHallo/bayesian-intensity-loc"
 keywords:

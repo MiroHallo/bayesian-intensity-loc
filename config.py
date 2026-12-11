@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # =============================================================================
-# EARTHQUAKE EPICENTER LOCATION FROM SEISMIC INTENSITY - SETTINGS
+# EARTHQUAKE SOURCE LOCATION FROM SEISMIC INTENSITY - SETTINGS
 #
 # Author: Miroslav HALLO, Kyoto University
 # E-mail: hallo.miroslav.2a@kyoto-u.ac.jp
-# Tested with: Python 3.12.3, NumPy 2.4.4
-# Description: Location of the earthquake epicenter and moment magnitude from
+# Tested with: Python 3.14.4 (targeted on 3.9+), NumPy 2.5.5
+# Description: Location of the earthquake source and moment magnitude from
 #              instrumental seismic intensity (historical or modern).
 #              Japan: JMA Seismic Intensity Scale (Shindo), instrumental
 #                     prediction is following Morikawa and Fujiwara (2013).
@@ -42,6 +42,66 @@ import sys
 from typing import List
 
 import numpy as np
+
+
+# =============================================================================
+# INPUT PARAMETERS
+# =============================================================================
+
+INPUT_DATA = {
+    # Reference point location (center of computation)
+    "ref_lon": 135.6,  # [deg] Longitude
+    "ref_lat": 35.1,   # [deg] Latitude
+    "h_top": 3.0,      # [km] Top depth of the rupture
+    "s_radius": 0.0,   # [km] Radius of the source (assumed horizontal circle)
+
+    # Grid search definitions: (start, step, end)
+    "grid_x_set": [-25.0, 0.1, 25.0],  # [km] Easting grid
+    "grid_y_set": [-25.0, 0.1, 25.0],  # [km] Northing grid
+    "grid_z_set": [6.0, 0.01, 7.0],    # [-]  Moment magnitude grid
+
+    # Instrumental seismic intensity scale to be used for the computation
+    "scale": 'JMA',
+    # JMA - Japan: JMA Seismic Intensity Scale (Shindo)
+    # MMI - North America: Modified Mercalli Intensity (MMI)
+    # EMS98 - Mediterranean: European Macroseismic Scale (EMS-98)
+    # EMSCH - Switzerland: European Macroseismic Scale (EMS-98)
+
+    # Path to the ASCII (UTF-8) text file containing input data
+    "input_file": 'INPUT.txt',
+}
+
+# Input ASCII text file format:
+# The file must be whitespace-separated and follow column order:
+# N  Latitude  Longitude  Int  Sigma  Vs30  Note
+# -----------------------------------------------
+# N: Serial number of the observation point (Integer)
+# Latitude: Geographic latitude of the point in degrees (Float)
+# Longitude: Geographic longitude of the point in deg. (Float)
+# Int: Observed instrumental seismic intensity (Float)
+# Sigma: Standard deviation of the observed intensity (Float)
+# Vs30: Average S-wave velocity in upper 30 meters [m/s] (Float)
+# Note: Descriptive string or metadata (interpreted as comment)
+# -----------------------------------------------
+# *** Japan localization ***
+# JMA instrumental seismic intensity (macro to instrumental):
+# [4] 4.0, [5-] 4.75, [5+] 5.25, [6-] 5.75, [6+] 6.25, [7] 6.75
+# Vs30: If negative ( < 0.0) it will be automatically assigned
+#    from database with a processed subset of the J-SHIS
+#    by Hallo (2026). https://doi.org/10.5281/zenodo.19379171
+# Note: Includes special flags for historical events (e, E, S)
+#    to control plotting colors. Other than listed special flags
+#    will be interpreted as a comment.
+# -----------------------------------------------
+# *** USA localization ***
+# Instrumental Modified Mercalli Intensity (MMI)
+# [I] 1.0, [II] 2.0, [III] 3.0, [IV] 4.0, [V] 5.0, [VI] 6.0,
+# [VII] 7.0, [VIII] 8.0, [IX] 9.0, [X] 10.0, [XI] 11.0, [XII] 12
+# -----------------------------------------------
+# *** EU/Switzerland localization ***
+# Instrumental European Macroseismic Scale (EMS-98)
+# [I] 1.0, [II] 2.0, [III] 3.0, [IV] 4.0, [V] 5.0, [VI] 6.0,
+# [VII] 7.0, [VIII] 8.0, [IX] 9.0, [X] 10.0, [XI] 11.0, [XII] 12
 
 
 # =============================================================================
@@ -95,7 +155,7 @@ class ConfigClass:
         # Check float constants
         for field in ['ref_lon', 'ref_lat', 'h_top', 's_radius']:
             value = getattr(self, field)
-            if not isinstance(value, (int, float)):
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
                 print(f"[!] ERROR: {field} must be a number (float/int)")
                 print(f"    Got: {type(value).__name__} ('{value}')")
                 sys.exit(1)
@@ -157,61 +217,9 @@ class ConfigClass:
 
 
 # =============================================================================
-# INPUT PARAMETERS
+# INITIALIZE
 # =============================================================================
 
-INPUT = ConfigClass(
-    # Reference point location (center of computation)
-    ref_lon=135.6,  # [deg] Longitude
-    ref_lat=35.1,   # [deg] Latitude
-    h_top=3.0,      # [km] Top depth of the rupture
-    s_radius=0.0,   # [km] Radius of the source (assumed horizontal circle)
-
-    # Grid search definitions: (start, step, end)
-    grid_x_set=[-25.0, 0.1, 25.0],  # [km] Easting grid
-    grid_y_set=[-25.0, 0.1, 25.0],  # [km] Northing grid
-    grid_z_set=[6.0, 0.01, 7.0],    # [-]  Moment magnitude grid
-
-    # Instrumental seismic intensity scale to be used for the computation
-    scale='JMA',
-          # JMA - Japan: JMA Seismic Intensity Scale (Shindo)
-          # MMI - North America: Modified Mercalli Intensity (MMI)
-          # EMS98 - Mediterranean: European Macroseismic Scale (EMS-98)
-          # EMSCH - Switzerland: European Macroseismic Scale (EMS-98)
-
-    # Path to the ASCII (UTF-8) text file containing input data
-    input_file='INPUT.txt',
-               # The file must be whitespace-separated and follow column order:
-               # N  Latitude  Longitude  Int  Sigma  Vs30  Note
-               # -----------------------------------------------
-               # N: Serial number of the observation point (Integer)
-               # Latitude: Geographic latitude of the point in degrees (Float)
-               # Longitude: Geographic longitude of the point in deg. (Float)
-               # Int: Observed instrumental seismic intensity (Float)
-               # Sigma: Standard deviation of the observed intensity (Float)
-               # Vs30: Average S-wave velocity in upper 30 meters [m/s] (Float)
-               # Note: Descriptive string or metadata (interpreted as comment)
-               # -----------------------------------------------
-               # *** Japan localization ***
-               # JMA instrumental seismic intensity (macro to instrumental):
-               # [4] 4.0, [5-] 4.75, [5+] 5.25, [6-] 5.75, [6+] 6.25, [7] 6.75
-               # Vs30: If negative ( < 0.0) it will be automatically assigned
-               #    from database with a processed subset of the J-SHIS
-               #    by Hallo (2026). https://doi.org/10.5281/zenodo.19379171
-               # Note: Includes special flags for historical events (e, E, S)
-               #    to control plotting colors. Other than listed special flags
-               #    will be interpreted as a comment.
-               # -----------------------------------------------
-               # *** USA localization ***
-               # Instrumental Modified Mercalli Intensity (MMI)
-               # [I] 1.0, [II] 2.0, [III] 3.0, [IV] 4.0, [V] 5.0, [VI] 6.0,
-               # [VII] 7.0, [VIII] 8.0, [IX] 9.0, [X] 10.0, [XI] 11.0, [XII] 12
-               # -----------------------------------------------
-               # *** EU/Switzerland localization ***
-               # Instrumental European Macroseismic Scale (EMS-98)
-               # [I] 1.0, [II] 2.0, [III] 3.0, [IV] 4.0, [V] 5.0, [VI] 6.0,
-               # [VII] 7.0, [VIII] 8.0, [IX] 9.0, [X] 10.0, [XI] 11.0, [XII] 12
-
-)
+INPUT = ConfigClass(**INPUT_DATA)
 
 # =============================================================================

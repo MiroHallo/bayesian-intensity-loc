@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # =============================================================================
-# EARTHQUAKE EPICENTER LOCATION FROM SEISMIC INTENSITY - CONSTANTS (COLORS)
+# EARTHQUAKE SOURCE LOCATION FROM SEISMIC INTENSITY - CONSTANTS (COLORS)
 #
 # Author: Miroslav HALLO, Kyoto University
 # E-mail: hallo.miroslav.2a@kyoto-u.ac.jp
-# Tested with: Python 3.12.3
-# Description: Location of the earthquake epicenter and moment magnitude from
+# Tested with: Python 3.14.4 (targeted on 3.9+)
+# Description: Location of the earthquake source and moment magnitude from
 #              instrumental seismic intensity (historical or modern).
 #              Japan: JMA Seismic Intensity Scale (Shindo), instrumental
 #                     prediction is following Morikawa and Fujiwara (2013).

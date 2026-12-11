@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 # =============================================================================
-# EARTHQUAKE EPICENTER LOCATION FROM SEISMIC INTENSITY
+# EARTHQUAKE SOURCE LOCATION FROM SEISMIC INTENSITY
 #
 # Author: Miroslav HALLO, Kyoto University
 # E-mail: hallo.miroslav.2a@kyoto-u.ac.jp
-# Tested with: Python 3.12.3, Jax 0.9.2, NumPy 2.4.4, psutil 7.2.2
-# Description: Location of the earthquake epicenter and moment magnitude from
+# Tested with: Python 3.14.4 (targeted on 3.9+), Jax 0.12.1 (targeted 0.4.30+),
+#              NumPy 2.5.5, psutil 7.2.2
+# Description: Location of the earthquake source and moment magnitude from
 #              instrumental seismic intensity (historical or modern).
 #              Japan: JMA Seismic Intensity Scale (Shindo), instrumental
 #                     prediction is following Morikawa and Fujiwara (2013).
@@ -294,6 +295,10 @@ def check_memory_requirements(gx: jnp.ndarray, gy: jnp.ndarray, gz:
     Returns:
         None.
     """
+    # Transfer localy to NumPy arrays
+    gx, gy, gz = np.asarray(gx), np.asarray(gy), np.asarray(gz)
+    x_st = np.asarray(x_st)
+
     try:
         backend = jax.default_backend()
     except Exception:
@@ -327,32 +332,30 @@ def check_memory_requirements(gx: jnp.ndarray, gy: jnp.ndarray, gz:
     # Check RAM (Final 3D PDF matrix)
     if res_size_gb > available_ram_gb * 0.5:
         raise MemoryError(
-            f"Insufficient RAM to run! The PDF requires {res_size_gb:.3f} GB!"
+            f"Insufficient RAM to run! The PDF requires {res_size_gb:.2f} GB!"
         )
 
     # Check RAM (Device-to-host transfer)
     if out_size_gb > available_ram_gb * 0.5:
         raise MemoryError(
-            f"Insufficient RAM to run! Transfer requires {out_size_gb:.3f} GB!"
+            f"Insufficient RAM to run! Transfer requires {out_size_gb:.2f} GB!"
         )
 
     # Check memory footprint (JAX on CPU)
     if backend in ("cpu", "unknown") and jax_slice_gb > available_ram_gb * 0.9:
         raise MemoryError(
-            f"Insufficient RAM to run! JAX requires {jax_slice_gb:.3f} GB!"
-        )
-
-    # Check JAX memory footprint
-    if jax_slice_gb > 8.0:
-        print(
-            "    ADVISORY: High memory footprint! Consider reducing number of "
-            "grid point in X and Y direction."
+            f"Insufficient RAM to run! JAX requires {jax_slice_gb:.2f} GB!"
         )
 
     # Check memory footprint (JAX on GPU)
     if jax_slice_gb > 64.0:
         raise MemoryError(
             f"Slice size ({jax_slice_gb:.1f} GB) exceeds hard limit of 64 GB!"
+        )
+    if jax_slice_gb > 8.0:
+        print(
+            "    ADVISORY: High memory footprint! Consider reducing number of "
+            "grid point in X and Y direction."
         )
 
     print("[*] SUCCESS: Memory check passed")
@@ -454,7 +457,7 @@ def main() -> None:
 
     # -------------------------------------------
     # Grid search for PDF (JAX)
-    print("[*] Evaluate probability in 3D model space (Parallel-JAX)")
+    print("[*] Evaluate probability in 3D model space (JAX)")
     print_step = max(1, len(gz) // 10)
 
     # Prepare log_PDF 3D array
@@ -466,7 +469,7 @@ def main() -> None:
            gx, gy, mw_val, x_st, y_st, vs30_st, int_obs, sig_obs, h_top,
            s_radius
            )
-        # Transfer back to NumPy
+        # Transfer from JAX back to NumPy (PDF 2D slice)
         log_pdf_3d[:, :, i] = np.array(slice_2d.block_until_ready())
         # Print progress
         if i % print_step == 0 or i == len(gz) - 1:
@@ -480,7 +483,14 @@ def main() -> None:
     # Normalize total probability to 1.0
     pdf_3d = pdf_3d / np.sum(pdf_3d)
 
-    print("[*] SUCCESS: 3D PDF evaluation finished")
+    # Transfer from JAX back to NumPy (other arrays)
+    gx, gy, gz = np.asarray(gx), np.asarray(gy), np.asarray(gz)
+    x_st, y_st = np.asarray(x_st), np.asarray(y_st)
+    vs30_st = np.asarray(vs30_st)
+    int_obs, sig_obs = np.asarray(int_obs), np.asarray(sig_obs)
+    h_top, s_radius = float(h_top), float(s_radius)
+
+    print("[*] SUCCESS: 3D PDF evaluation finished (end of JAX)")
 
     # -------------------------------------------
     # Process the PDF to find the solution
@@ -551,7 +561,7 @@ def main() -> None:
     # -------------------------------------------
     # Save ML / MAP / PM solutions
     print("[*] Save results to a text file")
-    header = "# SOLUTION FOR THE EARTHQUAKE EPICENTER LOCATION"
+    header = "# SOLUTION FOR THE EARTHQUAKE LOCATION"
     map_header = "# Maximum Likelihood (ML) / Maximum a Posteriori (MAP)"
     map_cols = ("# Latitude, Longitude, Mw, Easting, Northing, E_sigma, "
                 "N_sigma, Mw_sigma, E_2sigma, N_2sigma, Mw_2sigma [km]")
@@ -586,7 +596,7 @@ def main() -> None:
             f.write(f"{pm_header}\n")
             f.write(f"{pm_cols}\n")
             f.write(f"{pm_row}\n")
-        print(f"[+] SUCCESS: Results saved to: {output_path}")
+        print(f"[+] SUCCESS: Results saved to {output_path}")
     except IOError as e:
         print(f"[!] ERROR: Could not save results to file: {e}")
 
@@ -620,7 +630,7 @@ def main() -> None:
 
     # -------------------------------------------
     # Evaluate and save PDF contours (experimental)
-    print("[*] Evaluate PDF contours for 95% and 68% confidence intervals")
+    print("[*] PDF contours for 95% & 68% confidence intervals (experimental)")
     try:
         # Compute marginal PDF
         xy_2d = np.sum(pdf_3d, axis=2).T  # Sum over Mw
@@ -669,7 +679,7 @@ def main() -> None:
             f.write(f"# {'-' * 68}\n")
             for row in all_contours:
                 f.write(" ".join(f"{val:.6f}" for val in row) + "\n")
-        print(f"[+] SUCCESS: Contours saved to: {output_path}")
+        print(f"[+] SUCCESS: Contours saved to {output_path}")
 
     except Exception as e:
         print(f"[!] WARNING: Could not compute or save contours: {e}")
@@ -709,7 +719,7 @@ def main() -> None:
         i_misfit=data['int_misfit'].values,
         i_colors=station_colors,
         output_path=output_path,
-        s_radius=s_radius.item()
+        s_radius=s_radius,
     )
 
     print("[*] SUCCESS: All done")
